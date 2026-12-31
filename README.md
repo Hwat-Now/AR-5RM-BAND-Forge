@@ -1,7 +1,7 @@
 # AR-5RM-BAND-Forge
 A merge between (Pyrodrifter's AR-5RM Radio Mod) and (jakegarrett13-afk's UV-5RM Radio Mod) that adds the custom BANDS ability to all Baoforge themes. I also ran into an issue with the startup screen acting out after coming from Beowulf, so I added a clear startup screen animation buttons that allow for the clearing of that slot. All with the help of Claude AI. I have been testing this with my 5RHNRF VER:0.22 and all seems to behave nicely. Already did a couple of QSO's with my club with it.
 
-Worth noting that the .csv files that get recognized by these cps .html format have a weird format for classifying the power levels of the radio.
+Worth noting that the .csv files that get recognized by these cps .html webpages have a weird format for classifying the power levels of the radio.
 Meaning anything other than a number, the radio will default to mid power.
 The power levels for the .csv files are as follows:
 
