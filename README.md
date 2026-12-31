@@ -1,4 +1,4 @@
-# AR-5RM-BAND-Forge
+# AR-5RM BANDForge
 A merge between (Pyrodrifter's AR-5RM Radio Mod) and (jakegarrett13-afk's UV-5RM Radio Mod) that adds the custom BANDS ability to all Baoforge themes. I also ran into an issue with the startup screen acting out after coming from Beowulf, so I added a clear startup screen animation buttons that allow for the clearing of that slot. All with the help of Claude AI. I have been testing this with my 5RHNRF VER:0.22 and all seems to behave nicely. Already did a couple of QSO's with my club with it.
 
 Worth noting that the .csv files that get recognized by these cps .html webpages have a weird format for classifying the power levels of the radio.
@@ -15,7 +15,7 @@ Make sure to run this on browsers other than Firefox, it doesn't read the USB po
 
 Here's Claude's generated instructions from the original posters accommodated for this build:
 
-# AR-5RM Bands
+# AR-5RM BANDForge
 
 **Custom channel bands for the Baofeng AR-5RM (NRF board).** This is an unofficial fork of
 [Pyrodrifter's AR-5RM Radio Mod](https://github.com/Pyrodrifter/AR-5RM-Radio-Mod) v0.4.0 and
