@@ -6,7 +6,9 @@ Meaning anything other than a number, the radio will default to mid power.
 The power levels for the .csv files are as follows:
 
 For LOW power type: 1.0W
+
 For MID power type: 5.0W
+
 For HIGH power type: 8.0W
 
 Make sure to run this on browsers other than Firefox, it doesn't read the USB ports properly.
