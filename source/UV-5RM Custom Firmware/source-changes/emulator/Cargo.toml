@@ -1,0 +1,54 @@
+[workspace]
+
+[package]
+name = "emu"
+version = "0.1.0"
+edition = "2021"
+description = "PC emulator for the UV-5RM custom firmware screen and apps"
+
+[[bin]]
+name = "emu"
+path = "src/main.rs"
+
+[features]
+# Mirrors the firmware feature: on, so the home screen can show a background.
+default = ["ar5rm-nrf"]
+ar5rm-nrf = []
+# The firmware's other UIs, as in its own Cargo.toml.
+ui-original = []
+ui-rounded = []
+ui-clean = []
+ui-yetifeng = []
+ui-kestrel = []
+# The home screens in src/ui/looks/faces.
+ui-face = []
+ui-whisper = ["ui-face"]
+ui-beacon = ["ui-face"]
+ui-cockpit = ["ui-face"]
+ui-halo = ["ui-face"]
+ui-rescue = ["ui-face"]
+ui-starship = ["ui-face"]
+ui-dotboard = ["ui-face"]
+ui-mochi = ["ui-face"]
+ui-nixie = ["ui-face"]
+ui-stencil = ["ui-face"]
+ui-topo = ["ui-face"]
+ui-duplex = ["ui-face"]
+ui-terminal = ["ui-face"]
+ui-poster = ["ui-face"]
+ui-metro = ["ui-face"]
+ui-blueprint = ["ui-face"]
+ui-quartz = ["ui-face"]
+ui-carousel = ["ui-face"]
+ui-quest = ["ui-face"]
+ui-boarding = ["ui-face"]
+ui-outrun = ["ui-face"]
+ui-comic = ["ui-face"]
+ui-cassette = ["ui-face"]
+ui-dusk = ["ui-face"]
+
+[dependencies]
+bf5rh-abi = { path = "../../firmware-source/abi" }
+embedded-graphics = "0.8"
+minifb = "0.27"
+libloading = "0.8"

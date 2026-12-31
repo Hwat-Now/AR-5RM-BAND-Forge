@@ -1,0 +1,464 @@
+diff --git a/UV-5RM Custom Firmware/firmware-source/src/app/mod.rs b/UV-5RM Custom Firmware/firmware-source/src/app/mod.rs
+index a54a220..99b151f 100644
+--- a/UV-5RM Custom Firmware/firmware-source/src/app/mod.rs	
++++ b/UV-5RM Custom Firmware/firmware-source/src/app/mod.rs	
+@@ -133,6 +133,8 @@ pub struct App<'a> {
+     settings: flash_map::Settings,
+     launcher_index: usize,
+     chan_mode: u8,
++    /// The selected band's name and short name, read once when it's picked.
++    band_label: [u8; modes::BAND_LABEL],
+     mode_menu_index: usize,
+     range_lo_hz: u32,
+     range_hi_hz: u32,
+@@ -329,7 +331,8 @@ impl<'a> App<'a> {
+             }
+         }
+ 
+-        let (chan_mode, range_lo_hz, range_hi_hz) = modes::restore(&settings);
++        let (chan_mode, range_lo_hz, range_hi_hz) = modes::restore(&settings, &mut storage);
++        let band_label = modes::band_label(&mut storage, chan_mode).unwrap_or([0; modes::BAND_LABEL]);
+ 
+         radio.set_frequency(sides[0].cfg.freq_hz);
+         radio.set_tx_frequency(sides[0].cfg.tx_freq_hz);
+@@ -350,6 +353,7 @@ impl<'a> App<'a> {
+             settings,
+             launcher_index: 0,
+             chan_mode,
++            band_label,
+             mode_menu_index: chan_mode as usize,
+             range_lo_hz,
+             range_hi_hz,
+@@ -1131,6 +1135,4 @@ impl<'a> App<'a> {
+     }
+ }
+ 
+-pub(crate) fn modes_table() -> &'static [modes::ChanMode] {
+-    &modes::MODES
+-}
++pub(crate) use modes::{band_count, band_label, label_str, menu_row, BAND_NAME};
+diff --git a/UV-5RM Custom Firmware/firmware-source/src/app/modes.rs b/UV-5RM Custom Firmware/firmware-source/src/app/modes.rs
+index 1569fe0..40fe6a3 100644
+--- a/UV-5RM Custom Firmware/firmware-source/src/app/modes.rs	
++++ b/UV-5RM Custom Firmware/firmware-source/src/app/modes.rs	
+@@ -5,33 +5,76 @@ use super::{
+ };
+ use crate::device::keypad::{KeyEvent, KeyEventKind, KeyId};
+ use crate::device::radio::{FreqRanges, SubAudio};
+-use crate::flash_map::Settings;
++use crate::device::storage::Storage;
++use crate::flash_map::{addr, Settings};
+ use cortex_m::peripheral::SYST;
+ 
+-pub(crate) struct ChanMode {
+-    pub name: &'static str,
+-    pub short: &'static str,
+-    /// Inclusive channel numbers as printed on the reference sheet (from 1).
+-    ranges: &'static [(u16, u16)],
++/// Bands are made on the PC page. Band `i` (0-15) is a 32-byte record in
++/// the spare channel slot `BAND_SLOT + i`: its name in bytes 0-15, a short
++/// name for the status bar in 16-20, and `BAND_MARK` in byte 31 while it's
++/// in use. The bands in use come first, with no gaps.
++///
++/// A channel is in band `i` when bit `i` of its record bytes 17-18 (the
++/// middle of the otherwise unused decoder code) is set.
++pub(crate) const BAND_SLOT: u16 = 1000;
++pub(crate) const MAX_BANDS: u8 = 16;
++const BAND_MARK: u8 = b'B';
++pub(crate) const BAND_LABEL: usize = 21;
++pub(crate) const BAND_NAME: usize = 16;
++
++/// `chan_mode` values: 0 = ALL, 1..=16 = band 0-15, `CUSTOM` = a typed
++/// frequency range.
++const CUSTOM: u8 = MAX_BANDS + 1;
++
++fn read_band(storage: &mut Storage, i: u8) -> Option<[u8; 32]> {
++    let mut b = [0u8; 32];
++    let at = addr::CHAN_ADDR + (BAND_SLOT + i as u16) as u32 * addr::CHAN_SIZE;
++    storage.read_raw(at, &mut b);
++    (b[31] == BAND_MARK).then_some(b)
+ }
+ 
+-const ALL: &[(u16, u16)] = &[(1, MAX_CHANNEL_NUM + 1)];
++pub(crate) fn band_count(storage: &mut Storage) -> u8 {
++    let mut n = 0;
++    while n < MAX_BANDS && read_band(storage, n).is_some() {
++        n += 1;
++    }
++    n
++}
+ 
+-/// Channel groups for this radio's channel plan: marine, FRS/GMRS/MURS and
+-/// PMR446 blocks, then local and amateur channels from 400 up.
+-pub(crate) const MODES: [ChanMode; 8] = [
+-    ChanMode { name: "ALL", short: "ALL", ranges: ALL },
+-    ChanMode { name: "MARINE", short: "SEA", ranges: &[(1, 89)] },
+-    ChanMode { name: "MURS", short: "MURS", ranges: &[(90, 99)] },
+-    ChanMode { name: "FRS", short: "FRS", ranges: &[(101, 122)] },
+-    ChanMode { name: "GMRS", short: "GMRS", ranges: &[(123, 199)] },
+-    ChanMode { name: "PMR446", short: "PMR", ranges: &[(300, 399)] },
+-    ChanMode { name: "LOCAL", short: "LOCAL", ranges: &[(400, MAX_CHANNEL_NUM + 1)] },
+-    // Channel list stays open here; the scan itself sweeps the typed range.
+-    ChanMode { name: "CUSTOM RANGE", short: "RANGE", ranges: ALL },
+-];
++/// The band's name and short name, or `None` for ALL, CUSTOM or a band
++/// that no longer exists.
++pub(crate) fn band_label(storage: &mut Storage, mode: u8) -> Option<[u8; BAND_LABEL]> {
++    if mode == 0 || mode > MAX_BANDS {
++        return None;
++    }
++    let b = read_band(storage, mode - 1)?;
++    let mut label = [0u8; BAND_LABEL];
++    label.copy_from_slice(&b[..BAND_LABEL]);
++    Some(label)
++}
+ 
+-const CUSTOM: u8 = MODES.len() as u8 - 1;
++/// Menu rows: ALL, each band, then CUSTOM RANGE.
++pub(crate) fn menu_mode(count: u8, row: usize) -> u8 {
++    if row <= count as usize {
++        row as u8
++    } else {
++        CUSTOM
++    }
++}
++
++pub(crate) fn menu_row(count: u8, mode: u8) -> usize {
++    if mode == CUSTOM {
++        count as usize + 1
++    } else {
++        mode as usize
++    }
++}
++
++/// Text up to the first blank (0x00 or 0xFF) byte.
++pub(crate) fn label_str(bytes: &[u8]) -> &str {
++    let end = bytes.iter().position(|&c| c == 0 || c == 0xFF).unwrap_or(bytes.len());
++    crate::ui::ascii_str(&bytes[..end])
++}
+ 
+ const DEFAULT_RANGE_HZ: (u32, u32) = (144_000_000, 148_000_000);
+ 
+@@ -40,17 +83,23 @@ const DEFAULT_RANGE_HZ: (u32, u32) = (144_000_000, 148_000_000);
+ /// that the settings app and CPS tools depend on.
+ const STORE_MAGIC: u8 = b'M';
+ 
+-pub(super) fn restore(settings: &Settings) -> (u8, u32, u32) {
++pub(super) fn restore(settings: &Settings, storage: &mut Storage) -> (u8, u32, u32) {
+     let b = &settings.boot_text_line2;
+     if b[0] != STORE_MAGIC || b[1] > CUSTOM {
+         return (0, DEFAULT_RANGE_HZ.0, DEFAULT_RANGE_HZ.1);
+     }
++    // A band deleted from the PC since last time falls back to ALL.
++    let mode = if b[1] == 0 || b[1] == CUSTOM || band_label(storage, b[1]).is_some() {
++        b[1]
++    } else {
++        0
++    };
+     let lo = u32::from_le_bytes([b[2], b[3], b[4], b[5]]);
+     let hi = u32::from_le_bytes([b[6], b[7], b[8], b[9]]);
+     if range_valid(lo, hi) {
+-        (b[1], lo, hi)
++        (mode, lo, hi)
+     } else {
+-        (b[1], DEFAULT_RANGE_HZ.0, DEFAULT_RANGE_HZ.1)
++        (mode, DEFAULT_RANGE_HZ.0, DEFAULT_RANGE_HZ.1)
+     }
+ }
+ 
+@@ -68,32 +117,27 @@ fn range_valid(lo: u32, hi: u32) -> bool {
+     lo < hi && hw.allows(lo) && hw.allows(hi)
+ }
+ 
+-/// `num` is a flash slot, counting from 0.
+-pub(super) fn contains(mode: u8, num: u16) -> bool {
+-    let printed = num + 1;
+-    MODES[mode as usize]
+-        .ranges
+-        .iter()
+-        .any(|&(a, b)| (a..=b).contains(&printed))
++/// Whether channel `num` (a flash slot, from 0) is in the selected band.
++pub(super) fn contains(app: &mut App, num: u16) -> bool {
++    let mode = app.chan_mode;
++    if mode == 0 || mode == CUSTOM {
++        return true;
++    }
++    let mask = (app.storage.read_channel(num).decoder_code >> 8) as u16;
++    mask & 1 << (mode - 1) != 0
+ }
+ 
+ pub(super) fn is_custom(mode: u8) -> bool {
+     mode == CUSTOM
+ }
+ 
+-fn first_channel(app: &mut App, mode: u8) -> Option<u16> {
+-    for &(a, b) in MODES[mode as usize].ranges {
+-        for printed in a..=b {
+-            if !app.storage.is_channel_empty(printed - 1) {
+-                return Some(printed - 1);
+-            }
+-        }
+-    }
+-    None
++fn first_channel(app: &mut App) -> Option<u16> {
++    (0..=MAX_CHANNEL_NUM).find(|&n| !app.storage.is_channel_empty(n) && contains(app, n))
+ }
+ 
+ pub(super) fn open_menu(app: &mut App) {
+-    app.mode_menu_index = app.chan_mode as usize;
++    let count = band_count(&mut app.storage);
++    app.mode_menu_index = menu_row(count, app.chan_mode);
+     app.input.clear();
+     app.mode = Mode::ModeMenu;
+ }
+@@ -111,8 +155,9 @@ fn play_mode_cue(app: &mut App, syst: &mut SYST) {
+     app.radio.play_cue(syst, &tones);
+ }
+ 
+-fn select(app: &mut App, syst: &mut SYST, index: usize, then_scan: bool) {
+-    app.chan_mode = index as u8;
++fn select(app: &mut App, syst: &mut SYST, mode: u8, then_scan: bool) {
++    app.chan_mode = mode;
++    app.band_label = band_label(&mut app.storage, mode).unwrap_or([0; BAND_LABEL]);
+     persist(app);
+     app.mode = Mode::Standby;
+     app.reset_key_idle();
+@@ -124,13 +169,8 @@ fn select(app: &mut App, syst: &mut SYST, index: usize, then_scan: bool) {
+     }
+ 
+     let current = app.sides[app.master].channel_num;
+-    let keep = !app.storage.is_channel_empty(current)
+-        && contains(app.chan_mode, current);
+-    let target = if keep {
+-        Some(current)
+-    } else {
+-        first_channel(app, app.chan_mode)
+-    };
++    let keep = !app.storage.is_channel_empty(current) && contains(app, current);
++    let target = if keep { Some(current) } else { first_channel(app) };
+     match target {
+         Some(num) => {
+             side_ops::load_channel_num(app, num);
+@@ -146,7 +186,8 @@ fn select(app: &mut App, syst: &mut SYST, index: usize, then_scan: bool) {
+ }
+ 
+ pub(super) fn dispatch_menu(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
+-    let len = MODES.len();
++    let count = band_count(&mut app.storage);
++    let len = count as usize + 2;
+     match (ev.kind, ev.key) {
+         (KeyEventKind::Single | KeyEventKind::Repeat, KeyId::Up) => {
+             app.mode_menu_index = (app.mode_menu_index + len - 1) % len;
+@@ -155,11 +196,11 @@ pub(super) fn dispatch_menu(app: &mut App, syst: &mut SYST, ev: KeyEvent) {
+             app.mode_menu_index = (app.mode_menu_index + 1) % len;
+         }
+         (KeyEventKind::Single, KeyId::Menu) => {
+-            select(app, syst, app.mode_menu_index, false);
++            select(app, syst, menu_mode(count, app.mode_menu_index), false);
+         }
+         // Hold MENU: pick the mode and start scanning it right away.
+         (KeyEventKind::Long, KeyId::Menu) => {
+-            select(app, syst, app.mode_menu_index, true);
++            select(app, syst, menu_mode(count, app.mode_menu_index), true);
+         }
+         (KeyEventKind::Single, KeyId::Exit | KeyId::Band) => {
+             app.mode = Mode::Standby;
+@@ -246,21 +287,29 @@ impl<'a> App<'a> {
+     pub fn chan_mode_index(&self) -> usize {
+         self.chan_mode as usize
+     }
+-    /// Whether the up and down keys stop at a channel in the channel list in use.
++    /// Whether the up and down keys stop at a channel in the band in use.
+     #[allow(dead_code)] // Only some home screens show the next channels.
+-    pub fn mode_has_channel(&self, num: u16) -> bool {
+-        contains(self.chan_mode, num)
++    pub fn mode_has_channel(&mut self, num: u16) -> bool {
++        contains(self, num)
+     }
+     /// How far the up and down keys tune in VFO mode.
+     #[allow(dead_code)]
+     pub fn side_step_hz(&self, index: usize) -> u32 {
+         self.sides[index].step_deci_hz() * 10
+     }
+-    pub fn chan_mode_name(&self) -> &'static str {
+-        MODES[self.chan_mode as usize].name
++    pub fn chan_mode_name(&self) -> &str {
++        match self.chan_mode {
++            0 => "ALL",
++            CUSTOM => "CUSTOM RANGE",
++            _ => label_str(&self.band_label[..BAND_NAME]),
++        }
+     }
+-    pub fn chan_mode_short(&self) -> &'static str {
+-        MODES[self.chan_mode as usize].short
++    pub fn chan_mode_short(&self) -> &str {
++        match self.chan_mode {
++            0 => "ALL",
++            CUSTOM => "RANGE",
++            _ => label_str(&self.band_label[BAND_NAME..]),
++        }
+     }
+     pub fn mode_menu_index(&self) -> usize {
+         self.mode_menu_index
+diff --git a/UV-5RM Custom Firmware/firmware-source/src/app/scan.rs b/UV-5RM Custom Firmware/firmware-source/src/app/scan.rs
+index 109f6df..ed99355 100644
+--- a/UV-5RM Custom Firmware/firmware-source/src/app/scan.rs	
++++ b/UV-5RM Custom Firmware/firmware-source/src/app/scan.rs	
+@@ -56,7 +56,7 @@ fn find_next_scan_channel(
+         } else {
+             n - 1
+         };
+-        if app.storage.is_channel_empty(n) || !modes::contains(app.chan_mode, n) {
++        if app.storage.is_channel_empty(n) || !modes::contains(app, n) {
+             continue;
+         }
+         if app.storage.read_channel(n).scan_add() {
+diff --git a/UV-5RM Custom Firmware/firmware-source/src/app/side_ops.rs b/UV-5RM Custom Firmware/firmware-source/src/app/side_ops.rs
+index 790d460..027a8c6 100644
+--- a/UV-5RM Custom Firmware/firmware-source/src/app/side_ops.rs	
++++ b/UV-5RM Custom Firmware/firmware-source/src/app/side_ops.rs	
+@@ -75,7 +75,7 @@ pub(super) fn find_programmed_channel(
+         } else {
+             num - 1
+         };
+-        if !app.storage.is_channel_empty(num) && modes::contains(app.chan_mode, num) {
++        if !app.storage.is_channel_empty(num) && modes::contains(app, num) {
+             return Some(num);
+         }
+     }
+@@ -89,7 +89,7 @@ pub(super) fn commit_input(app: &mut App, syst: &mut SYST) {
+             // Typed numbers count from 1 like the printed sheet; flash slots from 0.
+             if (1..=MAX_CHANNEL_NUM as u32 + 1).contains(&value) {
+                 let num = value as u16 - 1;
+-                if !app.storage.is_channel_empty(num) && modes::contains(app.chan_mode, num) {
++                if !app.storage.is_channel_empty(num) && modes::contains(app, num) {
+                     load_channel_num(app, num);
+                     sync_watching_to_master(app, syst);
+                 }
+@@ -118,7 +118,7 @@ pub(super) fn toggle_vfo_channel(app: &mut App, syst: &mut SYST) {
+         ChVfoMode::Vfo => {
+             s.back_up_vfo();
+             let num = s.channel_num;
+-            let num = if app.storage.is_channel_empty(num) || !modes::contains(app.chan_mode, num) {
++            let num = if app.storage.is_channel_empty(num) || !modes::contains(app, num) {
+                 find_programmed_channel(app, num, true)
+             } else {
+                 Some(num)
+diff --git a/UV-5RM Custom Firmware/firmware-source/src/ui/looks/modes.rs b/UV-5RM Custom Firmware/firmware-source/src/ui/looks/modes.rs
+index d5025ba..6027c9e 100644
+--- a/UV-5RM Custom Firmware/firmware-source/src/ui/looks/modes.rs	
++++ b/UV-5RM Custom Firmware/firmware-source/src/ui/looks/modes.rs	
+@@ -2,20 +2,22 @@
+ 
+ use super::list::{draw_list, Cache, ListSource};
+ use super::TextBuf;
+-use crate::app::{self, modes_table};
++use crate::app::{self, band_count, band_label, label_str, menu_row, BAND_NAME};
+ use core::fmt::Write as _;
+ use embedded_graphics::pixelcolor::Rgb565;
+ use embedded_graphics::prelude::*;
+ 
+ 
++/// Rows: ALL, each band made on the PC, then CUSTOM RANGE.
+ struct ModeSource<'a, 'b> {
+     current: usize,
++    count: u8,
+     app: &'a mut app::App<'b>,
+ }
+ 
+ impl<'a, 'b> ListSource for ModeSource<'a, 'b> {
+     fn row_count(&mut self) -> usize {
+-        modes_table().len()
++        self.count as usize + 2
+     }
+ 
+     fn read_flash(&mut self, addr: u32, buf: &mut [u8]) {
+@@ -23,7 +25,15 @@ impl<'a, 'b> ListSource for ModeSource<'a, 'b> {
+     }
+ 
+     fn label(&mut self, index: usize, w: &mut dyn core::fmt::Write) {
+-        let _ = w.write_str(modes_table()[index].name);
++        if index == 0 {
++            let _ = w.write_str("ALL");
++        } else if index <= self.count as usize {
++            if let Some(l) = band_label(self.app.storage_mut(), index as u8) {
++                let _ = w.write_str(label_str(&l[..BAND_NAME]));
++            }
++        } else {
++            let _ = w.write_str("CUSTOM RANGE");
++        }
+     }
+ 
+     fn value(&mut self, index: usize, w: &mut dyn core::fmt::Write) -> bool {
+@@ -41,8 +51,10 @@ where
+     D: DrawTarget<Color = Rgb565>,
+ {
+     let index = app.mode_menu_index();
++    let count = band_count(app.storage_mut());
+     let mut source = ModeSource {
+-        current: app.chan_mode_index(),
++        current: menu_row(count, app.chan_mode_index() as u8),
++        count,
+         app,
+     };
+     draw_list(lcd, "MODE", &mut source, index, false, cache);
+diff --git a/UV-5RM Custom Firmware/firmware-source/src/ui/modes.rs b/UV-5RM Custom Firmware/firmware-source/src/ui/modes.rs
+index 501d763..5af94c3 100644
+--- a/UV-5RM Custom Firmware/firmware-source/src/ui/modes.rs	
++++ b/UV-5RM Custom Firmware/firmware-source/src/ui/modes.rs	
+@@ -3,7 +3,7 @@ use super::theme;
+ use super::list::{draw_list, title_bar, Cache, ListSource};
+ use super::standby::{panel, text};
+ use super::{TextBuf, SCREEN_H};
+-use crate::app::{self, modes_table};
++use crate::app::{self, band_count, band_label, label_str, menu_row, BAND_NAME};
+ use core::fmt::Write as _;
+ use crate::ui::fonts::MonoTextStyle;
+ use embedded_graphics::pixelcolor::Rgb565;
+@@ -11,14 +11,16 @@ use embedded_graphics::prelude::*;
+ use crate::ui::fonts::Text;
+ 
+ 
++/// Rows: ALL, each band made on the PC, then CUSTOM RANGE.
+ struct ModeSource<'a, 'b> {
+     current: usize,
++    count: u8,
+     app: &'a mut app::App<'b>,
+ }
+ 
+ impl<'a, 'b> ListSource for ModeSource<'a, 'b> {
+     fn row_count(&mut self) -> usize {
+-        modes_table().len()
++        self.count as usize + 2
+     }
+ 
+     fn read_flash(&mut self, addr: u32, buf: &mut [u8]) {
+@@ -26,7 +28,15 @@ impl<'a, 'b> ListSource for ModeSource<'a, 'b> {
+     }
+ 
+     fn label(&mut self, index: usize, w: &mut dyn core::fmt::Write) {
+-        let _ = w.write_str(modes_table()[index].name);
++        if index == 0 {
++            let _ = w.write_str("ALL");
++        } else if index <= self.count as usize {
++            if let Some(l) = band_label(self.app.storage_mut(), index as u8) {
++                let _ = w.write_str(label_str(&l[..BAND_NAME]));
++            }
++        } else {
++            let _ = w.write_str("CUSTOM RANGE");
++        }
+     }
+ 
+     fn value(&mut self, index: usize, w: &mut dyn core::fmt::Write) -> bool {
+@@ -44,8 +54,10 @@ where
+     D: DrawTarget<Color = Rgb565>,
+ {
+     let index = app.mode_menu_index();
++    let count = band_count(app.storage_mut());
+     let mut source = ModeSource {
+-        current: app.chan_mode_index(),
++        current: menu_row(count, app.chan_mode_index() as u8),
++        count,
+         app,
+     };
+     draw_list(lcd, "MODE", &mut source, index, false, cache);

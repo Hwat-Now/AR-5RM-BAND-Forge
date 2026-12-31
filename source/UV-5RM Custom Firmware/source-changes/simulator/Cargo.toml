@@ -1,0 +1,17 @@
+[workspace]
+
+[package]
+name = "sim"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "sim"
+path = "main.rs"
+
+[dependencies]
+bf5rh-abi = { path = "../../firmware-source/abi" }
+app-theme = { path = "../../firmware-source/app-theme" }
+game-kit = { path = "../../firmware-source/game-kit" }
+sgp4mini = { path = "../../firmware-source/sgp4mini" }
+embedded-graphics = "0.8"

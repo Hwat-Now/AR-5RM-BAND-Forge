@@ -1,0 +1,78 @@
+[workspace]
+members = ["abi"]
+
+[package]
+name = "bf5rh-fw"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "bf5rh-fw"
+test = false
+bench = false
+
+[features]
+default = []
+ar5rm-nrf = []
+ar5rm-nrf-bench-full-power = ["ar5rm-nrf"]
+# UV-25 (factory ID "UV25NRF"): the AR-5RM's RF chip, clock and pins, with the knob
+# and the top side key swapped, another keypad layout and the screen upside down.
+# Found and tried on a radio by jakegarrett13-afk (UV-25-Radio-Mod, GPL-3.0).
+uv25 = ["ar5rm-nrf", "ar5rm-nrf-bench-full-power"]
+# The same firmware for 5RHNRFB-YP07 radios (UV-5RM, UV-5RH and some sold as AR-5RM).
+# Their RF chip is the FD6818B (ID 0x4829), so it gets the UV-5RM mod's chip setup.
+yp07 = ["ar5rm-nrf-bench-full-power"]
+# Another UI instead of the current one; at most one (src/ui/looks).
+ui-original = []
+ui-rounded = []
+ui-clean = []
+ui-yetifeng = []
+ui-kestrel = []
+# The home screens in src/ui/looks/faces.
+ui-face = []
+ui-whisper = ["ui-face"]
+ui-beacon = ["ui-face"]
+ui-cockpit = ["ui-face"]
+ui-halo = ["ui-face"]
+ui-rescue = ["ui-face"]
+ui-starship = ["ui-face"]
+ui-dotboard = ["ui-face"]
+ui-mochi = ["ui-face"]
+ui-nixie = ["ui-face"]
+ui-stencil = ["ui-face"]
+ui-topo = ["ui-face"]
+ui-duplex = ["ui-face"]
+ui-terminal = ["ui-face"]
+ui-poster = ["ui-face"]
+ui-metro = ["ui-face"]
+ui-blueprint = ["ui-face"]
+ui-quartz = ["ui-face"]
+ui-carousel = ["ui-face"]
+ui-quest = ["ui-face"]
+ui-boarding = ["ui-face"]
+ui-outrun = ["ui-face"]
+ui-comic = ["ui-face"]
+ui-cassette = ["ui-face"]
+ui-dusk = ["ui-face"]
+
+[dependencies]
+cortex-m = "0.7"
+cortex-m-rt = { version = "0.7", features = ["device"] }
+panic-halt = "0.2"
+at32f421-pac = { path = "at32f421-pac", features = ["rt"] }
+embedded-graphics = "0.8"
+bf5rh-abi = { path = "abi" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+debug = true
+panic = "abort"
+
+[profile.dev]
+opt-level = "z"
+panic = "abort"
+lto = true
+codegen-units = 1
+overflow-checks = false
