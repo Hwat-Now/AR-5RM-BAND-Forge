@@ -1,21 +1,20 @@
 # AR-5RM BANDForge
-A merge between (Pyrodrifter's AR-5RM Radio Mod) and (jakegarrett13-afk's UV-5RM Radio Mod) that adds the custom BANDS ability to all Baoforge themes. I also ran into an issue with the startup screen acting out after coming from Beowulf, so I added a clear startup screen animation buttons that allow for the clearing of that slot. All with the help of Claude AI. I have been testing this with my 5RHNRF VER:0.22 and all seems to behave nicely. Already did a couple of QSO's with my club with it.
 
-Worth noting that the .csv files that get recognized by these cps .html webpages have a weird format for classifying the power levels of the radio.
-Meaning anything other than a number, the radio will default to mid power.
-The power levels for the .csv files are as follows:
+A merge of Pyrodrifter's AR-5RM Radio Mod and jakegarrett13-afk's UV-5RM Radio Mod that adds custom **bands** to all 30 AR-5RM screen designs in BaoForge. I also ran into trouble with the startup animation after coming from Beowulf, so I added buttons that save and clear that part of the radio's memory. All with the help of Claude AI.
 
-For LOW power type: 1.0W
+I have been testing this with my `5RHNRF` v0.22 and all seems to behave nicely. I've already done a couple of QSOs with my club on it.
 
-For MID power type: 5.0W
+**CSV power levels:** write a wattage, not a word. Anything that isn't a number, including a blank, becomes **mid** power.
 
-For HIGH power type: 8.0W
+| Power | Write |
+|---|---|
+| Low | `1.0W` |
+| Mid | `5.0W` |
+| High | `8.0W` |
 
-Make sure to run this on browsers other than Firefox, it doesn't read the USB ports properly.
+**Browser:** use Chrome or Edge. Firefox can't reach the programming cable.
 
-Here's Claude's generated instructions from the original posters accommodated for this build:
-
-# AR-5RM BANDForge
+## Details
 
 **Custom channel bands for the Baofeng AR-5RM (NRF board).** This is an unofficial fork of
 [Pyrodrifter's AR-5RM Radio Mod](https://github.com/Pyrodrifter/AR-5RM-Radio-Mod) v0.4.0 and
@@ -43,7 +42,7 @@ Please read this before flashing.
 | Save and erase buttons for the animation area | Rebuilt for this release, tested on a simulated radio only |
 | The other 29 designs | Built from the same code, **not tried on a radio** |
 | YP07 | **Never run on a real radio** |
-| Transmit frequency, power and tones | **Not measured** |
+| Transmit | Used for a couple of QSOs on a `5RHNRF` v0.22. Frequency, power and tones **not measured** |
 
 The radio driver and transmit code were not edited, but these are new builds made with a newer Rust compiler (1.100.1) than the original project uses (1.99.1).
 
@@ -80,7 +79,7 @@ The source is in [`source/`](source), and [`bands.patch`](bands.patch) shows the
 
 ```bash
 rustup toolchain install 1.99.1 --target thumbv7em-none-eabi
-./build-bands.sh
+bash build-bands.sh
 ```
 
 The released files were built with Rust 1.100.1, so your checksums will differ. The upstream emulator stubs haven't been updated for the band changes. The programmer is a single readable HTML file; `source/patch_baoforge.py` records the edits made to it.

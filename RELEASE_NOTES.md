@@ -1,4 +1,4 @@
-# AR-5RM Bands, first release
+# AR-5RM BANDForge, first release
 
 Pyrodrifter's AR-5RM Radio Mod v0.4.0 and BaoForge 0.4.1, now with jakegarrett13-afk's custom channel bands.
 
